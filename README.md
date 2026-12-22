@@ -2,8 +2,8 @@
 
 Free YouTube research from the command line or inside Claude Code. No credits, and no API key for public data.
 
-Search with filters, find outlier videos, check channel and video stats, read transcripts and get keyword ideas. You
-can also connect your own channel to see its private analytics.
+Search with filters, find outlier videos, check channel and video stats, read transcripts, score keywords, track rival
+channels and find video ideas. You can also connect your own channel to see its private analytics.
 
 ## Install
 
@@ -27,6 +27,37 @@ uv run yt_research.py keywords "budget travel" --region IN
 ```
 
 Add `--json` or `--csv` to save results (not for `transcript`). Run with `--help` for every option.
+
+## Keyword scores, rivals and ideas
+
+```bash
+uv run yt_ideas.py score "sourdough bread" "no knead bread"
+uv run yt_ideas.py watch add @rival1 @rival2 --topic "sourdough bread"
+uv run yt_ideas.py rivals
+uv run yt_ideas.py ideas
+```
+
+- **score** weighs YouTube search interest (from Google Trends) against how strong the top results are.
+- **rivals** saves the exact views of each followed channel's newest videos, so a daily run shows what is taking off.
+- **ideas** puts keywords, videos that beat their channel, and rival videos in one report.
+
+What you follow, and notes on each channel's voice, are kept in `~/.local/share/youtube-research`.
+
+## Titles, scripts, SEO and audits
+
+Used inside Claude Code, the skill also writes: ask for "title ideas for...", "a script about...", "a description for this
+video" or "audit my channel". It follows the short guides in `guides/`, backed by the live data above. `yt_write.py`
+checks the results:
+
+```bash
+uv run yt_write.py title "First title" "Second title" --thumb "THUMBNAIL WORDS"
+uv run yt_write.py pace script.md
+uv run yt_write.py description description.txt --tags "sourdough, bread for beginners"
+uv run yt_write.py cuts recording.srt
+```
+
+Nothing is posted or changed on YouTube. Parts are adapted from
+[youtube-agent-skill](https://github.com/Jakeschincariol/youtube-agent-skill) (MIT, see `THIRD_PARTY_LICENSES`).
 
 ## Your own channel's analytics
 
@@ -83,7 +114,8 @@ that folder.
 - It reads YouTube's public pages through [yt-dlp](https://github.com/yt-dlp/yt-dlp), not the official API. Check that
   this fits YouTube's Terms of Service for your use. Heavy use can get temporarily blocked.
 - Dates and views per day marked `~` are approximate.
-- Keywords are autocomplete ideas, not search volume.
+- Keyword demand is relative interest, not a number of searches. Google Trends has no official free API, so it can
+  stop answering for a while.
 - Thumbnail impressions and click-through rate are only in YouTube Studio.
 
 Not affiliated with YouTube, Google or vidIQ.

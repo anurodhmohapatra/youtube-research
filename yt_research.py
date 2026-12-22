@@ -19,19 +19,26 @@ import csv
 import json
 import re
 import signal
+import ssl
 import statistics
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+import certifi
 import yt_dlp
 
 SORT = {"relevance": 0, "views": 3}
 UPLOADED = {"today": 2, "week": 3, "month": 4, "year": 5}
 LENGTH = {"short": 1, "long": 2, "medium": 3}
 SHORTS_MAX_SECONDS = 180
+
+# Python from python.org on a Mac comes without certificates, so add the ones installed with yt-dlp.
+CERTIFICATES = ssl.create_default_context()
+CERTIFICATES.load_verify_locations(certifi.where())
 
 
 class Quiet:
@@ -205,27 +212,31 @@ def video(args):
     }]
 
 
-def transcript(args):
-    v = details(args.video)
+def transcript_lines(ref, lang="en"):
+    """(video metadata, [(seconds, text)])"""
+    v = details(ref)
     manual, auto = v.get("subtitles") or {}, v.get("automatic_captions") or {}
-    tracks = manual.get(args.lang) or auto.get(f"{args.lang}-orig") or auto.get(args.lang)
+    tracks = manual.get(lang) or auto.get(f"{lang}-orig") or auto.get(lang)
     if not tracks:
         spoken = [k for k in auto if k.endswith("-orig")]
-        sys.exit(f"No '{args.lang}' transcript. Available: {', '.join([*manual, *spoken]) or 'none'}")
+        sys.exit(f"No '{lang}' transcript. Available: {', '.join([*manual, *spoken]) or 'none'}")
     url = next(t["url"] for t in tracks if t["ext"] == "json3")
     with yt_dlp.YoutubeDL({"logger": Quiet()}) as ydl:
         events = json.loads(ydl.urlopen(url).read())["events"]
-    for e in events:
-        text = "".join(s.get("utf8", "") for s in e.get("segs", [])).replace("\n", " ").strip()
-        if text:
-            m, s = divmod(e["tStartMs"] // 1000, 60)
-            print(f"[{m:02d}:{s:02d}] {text}")
+    lines = [(e["tStartMs"] // 1000, "".join(s.get("utf8", "") for s in e.get("segs", [])).replace("\n", " ").strip())
+             for e in events]
+    return v, [(s, text) for s, text in lines if text]
+
+
+def transcript(args):
+    for at, text in transcript_lines(args.video, args.lang)[1]:
+        print(f"[{at // 60:02d}:{at % 60:02d}] {text}")
 
 
 def suggest(query, region):
     url = "https://suggestqueries.google.com/complete/search?" + urllib.parse.urlencode(
         {"client": "firefox", "ds": "yt", "q": query, "gl": region})
-    with urllib.request.urlopen(url, timeout=15) as resp:
+    with urllib.request.urlopen(url, timeout=15, context=CERTIFICATES) as resp:
         return json.loads(resp.read().decode(resp.headers.get_content_charset() or "utf-8"))[1]
 
 
@@ -304,7 +315,7 @@ def main():
     args = p.parse_args()
     try:
         rows = args.fn(args)
-    except yt_dlp.utils.DownloadError as e:
+    except (yt_dlp.utils.DownloadError, urllib.error.URLError) as e:
         sys.exit(str(e))
     if rows is not None:
         show(rows, args)
